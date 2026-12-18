@@ -4,6 +4,8 @@ export interface AppSettings {
   lateBeats: number;
   metronome: boolean;
   sfx: boolean;
+  /** M2: microphone note detection feeds the sequencer like taps. */
+  mic: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -12,6 +14,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   lateBeats: 0.3,
   metronome: false,
   sfx: false,
+  mic: false,
 };
 
 const STORAGE_KEY = 'piano-trainer:settings';
@@ -39,6 +42,8 @@ interface Props {
   onChange: (s: AppSettings) => void;
   onResume: () => void;
   onExit: () => void;
+  /** Set when enabling the microphone failed (permission denied etc.). */
+  micError: string | null;
 }
 
 const PRESETS = [
@@ -47,7 +52,7 @@ const PRESETS = [
   { value: 0.5, label: 'weit' },
 ];
 
-export default function SettingsPanel({ settings, onChange, onResume, onExit }: Props) {
+export default function SettingsPanel({ settings, onChange, onResume, onExit, micError }: Props) {
   const isPreset = PRESETS.some((p) => p.value === settings.earlyBeats && p.value === settings.lateBeats);
   return (
     <div className="overlay">
@@ -103,6 +108,16 @@ export default function SettingsPanel({ settings, onChange, onResume, onExit }: 
             onChange={(e) => onChange({ ...settings, sfx: e.target.checked })}
           />
         </div>
+        <div className="setting-row">
+          <label htmlFor="mic">Mikrofon-Erkennung</label>
+          <input
+            id="mic"
+            type="checkbox"
+            checked={settings.mic}
+            onChange={(e) => onChange({ ...settings, mic: e.target.checked })}
+          />
+        </div>
+        {micError && <p className="mic-error">🎙 {micError}</p>}
         <button className="btn" onClick={onResume}>
           Weiter
         </button>

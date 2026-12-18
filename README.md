@@ -4,14 +4,18 @@ Ein Klavier-Übungs-App im Guitar-Hero-Stil: Farbige Balken fallen über eine Kl
 am unteren Bildschirmrand. Triff den richtigen Ton zur richtigen Zeit – bei einem
 Fehler pausiert das Lied, bis der richtige Ton gespielt wird.
 
-## Features (M1)
+## Features (M1 + M2)
 
 - **Hochformat-Layout** für Handy/Tablet, Klaviatur (max. 2 Oktaven) unten
 - **Tipp-Eingabe**: Berühre die Taste, wenn der Balken die Trefferlinie erreicht
+- **Mikrofon-Erkennung (M2)**: spiel einen echten Ton – die App hört über das
+  Mikrofon mit (Autokorrelations-Pitch-Detection) und nimmt den erkannten Ton
+  wie eine Tipp-Eingabe entgegen. In den Einstellungen aktivierbar, aus
+  standardmäßig. Die erkannte Note erscheint als 🎙 Anzeige in der Kopfzeile.
 - **Falscher Ton** → das Lied pausiert und wartet auf den richtigen Ton
 - **Akkorde** (2–3 Töne) werden als gestapelte Balken angezeigt und müssen vollständig gespielt werden
 - **Statistiken** am Ende: Trefferquote, "beim ersten Versuch", falsche Töne
-- **Einstellungen**: Fallzeit, Toleranz, Metronom und Feedback-Töne (beide standardmäßig aus)
+- **Einstellungen**: Fallzeit, Toleranz, Metronom, Feedback-Töne, Mikrofon
 - **Lieder als JSON** – neue Stücke einfach in `src/songs/` ablegen und in `index.ts` registrieren
 
 ## Lieder
@@ -46,13 +50,13 @@ Fehler pausiert das Lied, bis der richtige Ton gespielt wird.
 
 ```bash
 npm install
-npm test        # Vitest (Engine + Layout, ohne DOM)
+npm test        # Vitest (Engine + Layout + Pitch-Detektor, ohne DOM)
 npm run dev     # lokaler Dev-Server
-npm run build   # tsc + vite build → dist/
+npm run deploy  # tsc + cf build + cf deploy nach Cloudflare
 ```
 
 ## Roadmap
 
-- **M2**: Mikrofon-Erkennung (Monophonie) statt/zusätzlich zum Antippen
+- **M2** ✅: Mikrofon-Erkennung (Monophonie) zusätzlich zum Antippen
 - **M3**: Akkord-Erkennung über Mikrofon ("Closed-Set": die App kennt die erwarteten Töne)
 - **M4**: Polish, Statistik-Historie, PWA

@@ -3,6 +3,9 @@ import { Metronome } from './engine/metronome';
 import { Sfx } from './engine/sfx';
 import { Sequencer, RunStats } from './engine/sequencer';
 import { Song, songRange } from './engine/song';
+import { detectPitch } from './engine/detector';
+import { MicInput } from './engine/mic';
+import { midiName } from './engine/midi';
 import { computeLayout, keyAtPoint, Layout } from './render/layout';
 import { draw, Flash, FLASH_MS } from './render/draw';
 import { SONGS } from './songs';
@@ -38,15 +41,44 @@ export default function App() {
   settingsRef.current = settings;
   const lastNoteIndexRef = useRef(-1);
 
+  // M2: microphone note detection
+  const [micError, setMicError] = useState<string | null>(null);
+  const [micNote, setMicNote] = useState<string | null>(null);
+  const micRef = useRef<MicInput | null>(null);
+  const micBufRef = useRef<Float32Array<ArrayBuffer>>(new Float32Array(2048));
+  const micStableMidiRef = useRef<number | null>(null);
+  const micStableCountRef = useRef(0);
+  const micLastEmitRef = useRef(0);
+  const micNoteUntilRef = useRef(0);
+  const micNoteShownRef = useRef<string | null>(null);
+
   const getAudio = useCallback(() => {
     if (!audioRef.current) audioRef.current = { metro: new Metronome(), sfx: new Sfx() };
     return audioRef.current;
+  }, []);
+
+  /** Requests the microphone (call from a user gesture). On failure the mic
+   *  setting reverts and micError explains why. */
+  const ensureMic = useCallback((): void => {
+    const mic = micRef.current ?? (micRef.current = new MicInput());
+    if (mic.active) return;
+    setMicError(null);
+    mic.start().catch(() => {
+      setMicError('Mikrofon nicht verfügbar – Zugriff im Browser erlauben.');
+      const reverted = { ...settingsRef.current, mic: false };
+      settingsRef.current = reverted;
+      setSettings(reverted);
+      saveSettings(reverted);
+      mic.stop();
+      setMicNote(null);
+    });
   }, []);
 
   const startSong = useCallback((song: Song) => {
     const a = getAudio();
     a.metro.unlock();
     a.sfx.unlock();
+    if (settingsRef.current.mic) ensureMic();
     const canvas = canvasRef.current;
     const w = canvas?.clientWidth ?? 390;
     const h = canvas?.clientHeight ?? 700;
@@ -75,6 +107,28 @@ export default function App() {
     setScreen('start');
   }, []);
 
+  /** Shared input path for taps (M1) and microphone detection (M2). */
+  const processInput = useCallback(
+    (midi: number): void => {
+      const run = runRef.current;
+      if (!run || panelOpenRef.current || run.seq.phase === 'done') return;
+      const res = run.seq.input(midi);
+      const s = settingsRef.current;
+      const now = performance.now();
+      if (res.kind === 'hit' || res.kind === 'resume') {
+        run.flashes.push({ midi, kind: 'good', t0: now });
+        if (s.sfx) getAudio().sfx.good();
+      } else if (res.kind === 'wrong') {
+        run.flashes.push({ midi, kind: 'bad', t0: now });
+        if (s.sfx) getAudio().sfx.bad();
+      } else if (res.kind === 'early') {
+        run.flashes.push({ midi, kind: 'early', t0: now });
+        if (s.sfx) getAudio().sfx.early();
+      }
+    },
+    [getAudio]
+  );
+
   // main loop
   useEffect(() => {
     if (screen !== 'play') return;
@@ -100,6 +154,40 @@ export default function App() {
       }
 
       run.flashes = run.flashes.filter((f) => now - f.t0 < FLASH_MS);
+
+      // M2: microphone note detection feeds the same input path as taps.
+      if (settingsRef.current.mic && micRef.current?.active) {
+        const mic = micRef.current;
+        const buf = micBufRef.current;
+        if (mic.read(buf)) {
+          const res = detectPitch(buf, mic.sampleRate);
+          if (res.midi != null && res.clarity >= 0.5) {
+            micNoteUntilRef.current = now + 1500;
+            if (micStableMidiRef.current === res.midi) {
+              micStableCountRef.current++;
+            } else {
+              micStableMidiRef.current = res.midi;
+              micStableCountRef.current = 1;
+            }
+            // Two consecutive frames + small hold-off against double triggers
+            if (micStableCountRef.current >= 2 && now - micLastEmitRef.current > 120) {
+              micLastEmitRef.current = now;
+              processInput(res.midi);
+            }
+          } else {
+            micStableMidiRef.current = null;
+            micStableCountRef.current = 0;
+          }
+        }
+      }
+      const wantNote: string | null =
+        micNoteUntilRef.current > now && micStableMidiRef.current != null
+          ? midiName(micStableMidiRef.current)
+          : null;
+      if (wantNote !== micNoteShownRef.current) {
+        micNoteShownRef.current = wantNote;
+        setMicNote(wantNote);
+      }
 
       if (!panelOpenRef.current) {
         const ev = run.seq.update(dt * (run.song.bpm / 60));
@@ -139,35 +227,26 @@ export default function App() {
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [screen, getAudio]);
+  }, [screen, getAudio, processInput]);
 
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
-    const run = runRef.current;
-    const canvas = canvasRef.current;
-    if (!run || !canvas || panelOpenRef.current || run.seq.phase === 'done') return;
-    const rect = canvas.getBoundingClientRect();
-    const midi = keyAtPoint(e.clientX - rect.left, e.clientY - rect.top, run.layout);
-    if (midi == null) return;
-    const res = run.seq.input(midi);
-    const s = settingsRef.current;
-    const now = performance.now();
-    if (res.kind === 'hit' || res.kind === 'resume') {
-      run.flashes.push({ midi, kind: 'good', t0: now });
-      if (s.sfx) getAudio().sfx.good();
-    } else if (res.kind === 'wrong') {
-      run.flashes.push({ midi, kind: 'bad', t0: now });
-      if (s.sfx) getAudio().sfx.bad();
-    } else if (res.kind === 'early') {
-      run.flashes.push({ midi, kind: 'early', t0: now });
-      if (s.sfx) getAudio().sfx.early();
-    }
-  }, [getAudio]);
+  const onPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const run = runRef.current;
+      const canvas = canvasRef.current;
+      if (!run || !canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const midi = keyAtPoint(e.clientX - rect.left, e.clientY - rect.top, run.layout);
+      if (midi != null) processInput(midi);
+    },
+    [processInput]
+  );
 
   return (
     <div className="app">
       <TopBar
         title={activeSong ? activeSong.title : 'Piano-Trainer'}
         notePos={notePos}
+        micNote={micNote}
         onSettings={() => {
           if (screen === 'play') setPanelOpen(true);
         }}
@@ -187,6 +266,7 @@ export default function App() {
         {screen === 'play' && panelOpen && (
           <SettingsPanel
             settings={settings}
+            micError={micError}
             onChange={(s) => {
               setSettings(s);
               saveSettings(s);
@@ -197,6 +277,12 @@ export default function App() {
                   earlyBeats: s.earlyBeats,
                   lateBeats: s.lateBeats,
                 };
+              }
+              if (s.mic) {
+                ensureMic();
+              } else if (micRef.current?.active) {
+                micRef.current.stop();
+                setMicNote(null);
               }
             }}
             onResume={() => setPanelOpen(false)}

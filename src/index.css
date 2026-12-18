@@ -78,6 +78,12 @@ body {
   white-space: nowrap;
 }
 
+.topbar .mic {
+  font-size: 13px;
+  color: #a5f3fc;
+  white-space: nowrap;
+}
+
 .iconbtn {
   background: #334155;
   color: #e2e8f0;
@@ -257,6 +263,13 @@ body {
 
 .panel .actions {
   margin-top: 8px;
+}
+
+.mic-error {
+  color: #f87171;
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 10px 0 0;
 }
 
 /* Hinweis für Querformat */
