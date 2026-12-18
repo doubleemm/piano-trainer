@@ -6,9 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && cf build",
     "preview": "vite preview",
-    "deploy": "npm run build && npx wrangler deploy",
+    "deploy": "tsc && cf deploy",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -17,9 +17,11 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^6.3.1",
+    "cf": "^1.2.0",
     "typescript": "^5.6.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"
