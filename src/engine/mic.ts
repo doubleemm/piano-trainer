@@ -7,6 +7,9 @@
  * those DSP stages help speech but distort musical tones.
  */
 export class MicInput {
+  /** 8192 samples (≈170 ms): long enough to suppress semitone leakage for
+   *  chord detection; mono pitch detection uses the first half of the window. */
+  static readonly FFT_SIZE = 8192;
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
   private analyser: AnalyserNode | null = null;
@@ -36,7 +39,7 @@ export class MicInput {
     this.stream = media;
     const src = this.ctx.createMediaStreamSource(media);
     this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 2048;
+    this.analyser.fftSize = MicInput.FFT_SIZE;
     src.connect(this.analyser);
   }
 

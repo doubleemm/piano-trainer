@@ -120,3 +120,123 @@ export function detectPitch(
   if (hz < minHz || hz > maxHz) return { hz: null, midi: null, clarity, rms };
   return { hz, midi: midiFromHz(hz), clarity, rms };
 }
+
+// ---------------------------------------------------------------------------
+// M3: closed-set chord detection.
+//
+// The app knows which 2–3 tones the current chord expects. For each expected
+// tone we measure the amplitude of its exact fundamental frequency in the
+// signal (Hann-windowed DFT at arbitrary frequency via a recursive
+// oscillator). A tone counts as present when it clears an absolute floor and
+// a fraction of the loudest expected tone. Triad tones never coincide with
+// each other's harmonics in equal temperament, which makes this robust; the
+// long analysis window (8192 samples) keeps neighbouring-semitone leakage
+// around/below 1 %.
+// ---------------------------------------------------------------------------
+
+export interface NotePresence {
+  midi: number;
+  hz: number;
+  /** Estimated amplitude of the fundamental, ~0..1 (1 = full-scale sine). */
+  amplitude: number;
+  present: boolean;
+}
+
+export interface ChordResult {
+  rms: number;
+  notes: NotePresence[];
+  /** Expected tones detected as present, in ascending order. */
+  presentMidi: number[];
+}
+
+export interface DetectNotesOptions {
+  /** Ignore signals below this RMS (0..1). */
+  rmsThreshold?: number;
+  /** Absolute amplitude floor for a tone to count as present. */
+  ampFloor?: number;
+  /** A tone must reach this fraction of the loudest expected tone. */
+  relFactor?: number;
+}
+
+const NOTES_DEFAULTS = {
+  rmsThreshold: 0.01,
+  ampFloor: 0.02,
+  relFactor: 0.2,
+};
+
+/** Frequency of a MIDI note in Hz (A4 = 440). */
+export function hzOfMidi(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+const hannCache = new Map<number, Float32Array>();
+function hannWindow(size: number): Float32Array {
+  let w = hannCache.get(size);
+  if (!w) {
+    w = new Float32Array(size);
+    for (let i = 0; i < size; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size);
+    hannCache.set(size, w);
+  }
+  return w;
+}
+
+/** Amplitude of the exact frequency component, normalized by the window sum. */
+function toneAmplitude(
+  x: Float32Array,
+  win: Float32Array,
+  hz: number,
+  sampleRate: number
+): number {
+  const n = x.length;
+  const dw = (2 * Math.PI * hz) / sampleRate;
+  const cw = Math.cos(dw);
+  const sw = Math.sin(dw);
+  let cRe = 1; // complex oscillator e^{-j w i}
+  let cIm = 0;
+  let re = 0;
+  let im = 0;
+  let wsum = 0;
+  for (let i = 0; i < n; i++) {
+    const s = x[i] * win[i];
+    wsum += win[i];
+    re += s * cRe;
+    im += s * cIm;
+    const nRe = cRe * cw + cIm * sw;
+    cIm = cIm * cw - cRe * sw;
+    cRe = nRe;
+  }
+  const mag = Math.sqrt(re * re + im * im);
+  return (2 * mag) / Math.max(1, wsum);
+}
+
+export function detectNotes(
+  buf: Float32Array,
+  sampleRate: number,
+  targets: number[],
+  opts: DetectNotesOptions = {}
+): ChordResult {
+  const { rmsThreshold, ampFloor, relFactor } = { ...NOTES_DEFAULTS, ...opts };
+
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length);
+  if (rms < rmsThreshold || targets.length === 0) {
+    return { rms, notes: [], presentMidi: [] };
+  }
+
+  const win = hannWindow(buf.length);
+  let maxAmp = 0;
+  const notes: NotePresence[] = targets.map((m) => {
+    const hz = hzOfMidi(m);
+    const amplitude = toneAmplitude(buf, win, hz, sampleRate);
+    if (amplitude > maxAmp) maxAmp = amplitude;
+    return { midi: m, hz, amplitude, present: false };
+  });
+
+  const presentMidi: number[] = [];
+  for (const n of notes) {
+    n.present = n.amplitude >= ampFloor && n.amplitude >= relFactor * maxAmp;
+    if (n.present) presentMidi.push(n.midi);
+  }
+  return { rms, notes, presentMidi };
+}

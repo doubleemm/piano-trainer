@@ -3,7 +3,7 @@ import { Metronome } from './engine/metronome';
 import { Sfx } from './engine/sfx';
 import { Sequencer, RunStats } from './engine/sequencer';
 import { Song, songRange } from './engine/song';
-import { detectPitch } from './engine/detector';
+import { detectPitch, detectNotes } from './engine/detector';
 import { MicInput } from './engine/mic';
 import { midiName } from './engine/midi';
 import { computeLayout, keyAtPoint, Layout } from './render/layout';
@@ -45,12 +45,15 @@ export default function App() {
   const [micError, setMicError] = useState<string | null>(null);
   const [micNote, setMicNote] = useState<string | null>(null);
   const micRef = useRef<MicInput | null>(null);
-  const micBufRef = useRef<Float32Array<ArrayBuffer>>(new Float32Array(2048));
+  const micBufRef = useRef<Float32Array<ArrayBuffer>>(new Float32Array(MicInput.FFT_SIZE));
   const micStableMidiRef = useRef<number | null>(null);
   const micStableCountRef = useRef(0);
   const micLastEmitRef = useRef(0);
   const micNoteUntilRef = useRef(0);
   const micNoteShownRef = useRef<string | null>(null);
+  const micHeardRef = useRef<string | null>(null);
+  const micChordCountsRef = useRef<Record<number, number>>({});
+  const micChordNoteIndexRef = useRef(-1);
 
   const getAudio = useCallback(() => {
     if (!audioRef.current) audioRef.current = { metro: new Metronome(), sfx: new Sfx() };
@@ -155,35 +158,61 @@ export default function App() {
 
       run.flashes = run.flashes.filter((f) => now - f.t0 < FLASH_MS);
 
-      // M2: microphone note detection feeds the same input path as taps.
+      // M2/M3: microphone detection feeds the same input path as taps.
       if (settingsRef.current.mic && micRef.current?.active) {
         const mic = micRef.current;
         const buf = micBufRef.current;
         if (mic.read(buf)) {
-          const res = detectPitch(buf, mic.sampleRate);
-          if (res.midi != null && res.clarity >= 0.5) {
-            micNoteUntilRef.current = now + 1500;
-            if (micStableMidiRef.current === res.midi) {
-              micStableCountRef.current++;
-            } else {
-              micStableMidiRef.current = res.midi;
-              micStableCountRef.current = 1;
+          const cur = run.seq.current;
+          let heard: string | null = null;
+          if (cur && cur.midi.length > 1) {
+            // M3: closed-set chord detection — measure each expected tone.
+            const cr = detectNotes(buf, mic.sampleRate, cur.midi);
+            const counts = micChordCountsRef.current;
+            if (run.seq.noteIndex !== micChordNoteIndexRef.current) {
+              micChordNoteIndexRef.current = run.seq.noteIndex;
+              for (const k of Object.keys(counts)) delete counts[Number(k)];
             }
-            // Two consecutive frames + small hold-off against double triggers
-            if (micStableCountRef.current >= 2 && now - micLastEmitRef.current > 120) {
-              micLastEmitRef.current = now;
-              processInput(res.midi);
+            for (const n of cr.notes) {
+              if (n.present) {
+                counts[n.midi] = (counts[n.midi] ?? 0) + 1;
+                // Two consecutive frames confirm the tone; a held tone does
+                // not re-emit (processInput would ignore it anyway).
+                if (counts[n.midi] === 2) processInput(n.midi);
+              } else {
+                counts[n.midi] = 0;
+              }
+            }
+            if (cr.presentMidi.length > 0) {
+              micNoteUntilRef.current = now + 1500;
+              heard = cr.presentMidi.map(midiName).join('+');
             }
           } else {
-            micStableMidiRef.current = null;
-            micStableCountRef.current = 0;
+            // M2: monophonic autocorrelation on the first half of the window.
+            const res = detectPitch(buf.subarray(0, buf.length / 2), mic.sampleRate);
+            if (res.midi != null && res.clarity >= 0.5) {
+              micNoteUntilRef.current = now + 1500;
+              if (micStableMidiRef.current === res.midi) {
+                micStableCountRef.current++;
+              } else {
+                micStableMidiRef.current = res.midi;
+                micStableCountRef.current = 1;
+              }
+              // Two consecutive frames + small hold-off against double triggers
+              if (micStableCountRef.current >= 2 && now - micLastEmitRef.current > 120) {
+                micLastEmitRef.current = now;
+                processInput(res.midi);
+              }
+              heard = midiName(res.midi);
+            } else {
+              micStableMidiRef.current = null;
+              micStableCountRef.current = 0;
+            }
           }
+          if (heard) micHeardRef.current = heard;
         }
       }
-      const wantNote: string | null =
-        micNoteUntilRef.current > now && micStableMidiRef.current != null
-          ? midiName(micStableMidiRef.current)
-          : null;
+      const wantNote: string | null = micNoteUntilRef.current > now ? micHeardRef.current : null;
       if (wantNote !== micNoteShownRef.current) {
         micNoteShownRef.current = wantNote;
         setMicNote(wantNote);

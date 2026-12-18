@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { detectPitch, midiFromHz } from '../engine/detector';
+import { detectPitch, detectNotes, hzOfMidi, midiFromHz } from '../engine/detector';
 
 const SAMPLE_RATE = 48000;
+const WINDOW = 8192; // 170.7 ms — the size the mic feeds the chord detector
 
 function sine(hz: number, ms: number, amplitude = 0.5, harmonics = 0): Float32Array {
   const len = Math.round((ms / 1000) * SAMPLE_RATE);
@@ -15,6 +16,16 @@ function sine(hz: number, ms: number, amplitude = 0.5, harmonics = 0): Float32Ar
     buf[i] = amplitude * v;
   }
   return buf;
+}
+
+function tone(midi: number, samples: number, amplitude: number): Float32Array {
+  return sine(hzOfMidi(midi), (samples / SAMPLE_RATE) * 1000, amplitude);
+}
+
+function mix(...bufs: Float32Array[]): Float32Array {
+  const out = new Float32Array(bufs[0].length);
+  for (const b of bufs) for (let i = 0; i < out.length; i++) out[i] += b[i];
+  return out;
 }
 
 describe('midiFromHz', () => {
@@ -63,5 +74,49 @@ describe('detectPitch', () => {
   it('returns null for very quiet input below the RMS gate', () => {
     const res = detectPitch(sine(440, 50, 0.001), SAMPLE_RATE);
     expect(res.hz).toBeNull();
+  });
+});
+
+describe('detectNotes (closed-set chord detection)', () => {
+  const TRIAD = [60, 64, 67]; // C4 + E4 + G4
+
+  it('detects all tones of a played C major triad', () => {
+    const buf = mix(
+      tone(60, WINDOW, 0.15),
+      tone(64, WINDOW, 0.15),
+      tone(67, WINDOW, 0.15)
+    );
+    const res = detectNotes(buf, SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toEqual([60, 64, 67]);
+  });
+
+  it('detects a single chord tone and ignores the others', () => {
+    const res = detectNotes(tone(64, WINDOW, 0.15), SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toEqual([64]);
+    const e4 = res.notes.find((n) => n.midi === 64)!;
+    expect(e4.amplitude).toBeGreaterThan(0.1);
+  });
+
+  it('rejects a loud neighbouring semitone (C#4) when C4 is expected', () => {
+    const res = detectNotes(tone(61, WINDOW, 0.4), SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toEqual([]);
+  });
+
+  it('rejects an octave above (C5) when C4 is expected', () => {
+    const res = detectNotes(tone(72, WINDOW, 0.2), SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toEqual([]);
+  });
+
+  it('keeps a quieter tone of an unbalanced chord', () => {
+    const buf = mix(tone(60, WINDOW, 0.2), tone(64, WINDOW, 0.05));
+    const res = detectNotes(buf, SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toContain(60);
+    expect(res.presentMidi).toContain(64);
+    expect(res.presentMidi).not.toContain(67);
+  });
+
+  it('returns nothing for silence', () => {
+    const res = detectNotes(new Float32Array(WINDOW), SAMPLE_RATE, TRIAD);
+    expect(res.presentMidi).toEqual([]);
   });
 });

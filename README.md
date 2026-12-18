@@ -12,6 +12,10 @@ Fehler pausiert das Lied, bis der richtige Ton gespielt wird.
   Mikrofon mit (Autokorrelations-Pitch-Detection) und nimmt den erkannten Ton
   wie eine Tipp-Eingabe entgegen. In den Einstellungen aktivierbar, aus
   standardmäßig. Die erkannte Note erscheint als 🎙 Anzeige in der Kopfzeile.
+- **Akkord-Erkennung (M3)**: bei Akkorden misst die App die exakte Amplitude
+  jedes erwarteten Tons im Spektrum ("Closed-Set") – alle 2–3 Töne müssen
+  gespielt werden (auch nacheinander/arpreggiert), bevor der Akkord zählt.
+  Lauter Nachbarhalbton oder Oktave drüber wird nicht fehl-erkannt.
 - **Falscher Ton** → das Lied pausiert und wartet auf den richtigen Ton
 - **Akkorde** (2–3 Töne) werden als gestapelte Balken angezeigt und müssen vollständig gespielt werden
 - **Statistiken** am Ende: Trefferquote, "beim ersten Versuch", falsche Töne
@@ -58,5 +62,12 @@ npm run deploy  # tsc + cf build + cf deploy nach Cloudflare
 ## Roadmap
 
 - **M2** ✅: Mikrofon-Erkennung (Monophonie) zusätzlich zum Antippen
-- **M3**: Akkord-Erkennung über Mikrofon ("Closed-Set": die App kennt die erwarteten Töne)
+- **M3** ✅: Akkord-Erkennung über Mikrofon ("Closed-Set": die App misst die erwarteten Töne)
 - **M4**: Polish, Statistik-Historie, PWA
+
+### Bekannte Grenzen der Akkord-Erkennung
+
+- Spielst du eine **Oktave unterhalb** eines erwarteten Tons (z. B. C3 statt C4),
+  liegt deren 2. Oberton auf der erwarteten Frequenz – das kann als Treffer
+  zählen. Innerhalb der liegenden Dreiklänge der Übungstücke tritt das nicht auf.
+- Sehr leises Spiel an der Wahrheitsschwelle (Amplitude < 0.02) wird ignoriert.
