@@ -1,0 +1,17 @@
+{
+  "id": "akkord-uebung",
+  "title": "Akkord-Übung",
+  "subtitle": "Triaden Üben",
+  "bpm": 70,
+  "beatsPerBar": 4,
+  "notes": [
+    { "midi": [60, 64, 67], "start": 0, "dur": 2 },
+    { "midi": [67, 71, 74], "start": 2, "dur": 2 },
+    { "midi": [65, 69, 72], "start": 4, "dur": 2 },
+    { "midi": [60, 64, 67], "start": 6, "dur": 2 },
+    { "midi": [67, 71, 74], "start": 8, "dur": 2 },
+    { "midi": [65, 69, 72], "start": 10, "dur": 2 },
+    { "midi": [67, 71, 74], "start": 12, "dur": 2 },
+    { "midi": [60, 64, 67], "start": 14, "dur": 4 }
+  ]
+}

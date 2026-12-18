@@ -1,0 +1,23 @@
+{
+  "id": "haenschen-klein",
+  "title": "Hänschen klein",
+  "subtitle": "Kinderlied",
+  "bpm": 100,
+  "beatsPerBar": 4,
+  "notes": [
+    { "midi": [67], "start": 0, "dur": 1 },
+    { "midi": [64], "start": 1, "dur": 1 },
+    { "midi": [64], "start": 2, "dur": 2 },
+    { "midi": [65], "start": 4, "dur": 1 },
+    { "midi": [62], "start": 5, "dur": 1 },
+    { "midi": [62], "start": 6, "dur": 2 },
+    { "midi": [60], "start": 8, "dur": 1 },
+    { "midi": [62], "start": 9, "dur": 1 },
+    { "midi": [64], "start": 10, "dur": 1 },
+    { "midi": [65], "start": 11, "dur": 1 },
+    { "midi": [67], "start": 12, "dur": 1 },
+    { "midi": [67], "start": 13, "dur": 1 },
+    { "midi": [67], "start": 14, "dur": 2 },
+    { "midi": [60], "start": 16, "dur": 4 }
+  ]
+}

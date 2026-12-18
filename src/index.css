@@ -1,0 +1,281 @@
+/* Piano-Trainer — Basis-Layout (Hochformat, Mobil) */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  overflow: hidden;
+  /* Kein Scrollen/Zoomen beim Tippen — das ist ein Spiel-Layout */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Canvas füllt alles unterhalb der Top-Bar */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Obere Statusleiste */
+.topbar {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  background: #1e293b;
+  border-bottom: 1px solid #334155;
+  font-size: 14px;
+  z-index: 5;
+}
+
+.topbar .title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar .progress {
+  font-variant-numeric: tabular-nums;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.iconbtn {
+  background: #334155;
+  color: #e2e8f0;
+  border: none;
+  border-radius: 8px;
+  min-width: 38px;
+  height: 38px;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.iconbtn:active {
+  background: #475569;
+}
+
+/* Fortschrittsbalken in der Top-Bar */
+.bar-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #334155;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  background: #22c55e;
+  transition: width 0.15s linear;
+}
+
+/* Overlays (Start, Fertig, Einstellungen) */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.92);
+  padding: 24px;
+}
+
+.panel {
+  width: 100%;
+  max-width: 420px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.panel h1 {
+  font-size: 24px;
+  margin-bottom: 8px;
+}
+
+.panel h2 {
+  font-size: 20px;
+  margin-bottom: 16px;
+}
+
+.panel p {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.songlist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.songlist button {
+  text-align: left;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.songlist button small {
+  display: block;
+  color: #64748b;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.songlist button:active {
+  background: #1e293b;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  background: #22c55e;
+  color: #052e16;
+  border: none;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn:active {
+  background: #16a34a;
+}
+
+.btn.secondary {
+  background: #334155;
+  color: #e2e8f0;
+  margin-top: 10px;
+}
+
+/* Einstellungen */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #334155;
+  font-size: 15px;
+}
+
+.setting-row:last-child {
+  border-bottom: none;
+}
+
+.setting-row label {
+  flex: 1;
+  text-align: left;
+}
+
+.setting-row select,
+.setting-row input[type='range'] {
+  accent-color: #22c55e;
+}
+
+/* Statistiken */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.stat .value {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.stat .label {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.panel .text-center {
+  text-align: center;
+}
+
+.panel .actions {
+  margin-top: 8px;
+}
+
+/* Hinweis für Querformat */
+.landscape-hint {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .landscape-hint {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    align-items: center;
+    justify-content: center;
+    background: #0f172a;
+    color: #e2e8f0;
+    text-align: center;
+    padding: 24px;
+    font-size: 16px;
+  }
+}
