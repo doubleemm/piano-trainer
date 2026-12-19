@@ -85,3 +85,23 @@ npm run deploy  # tsc + cf build + cf deploy nach Cloudflare
    Einzelkonstanten in `src/engine/detector.ts` und schnell justiert.
 3. Nach dem Aktivieren kurz auf **🎙** in der Kopfzeile achten: fehlt es ganz,
    lief `getUserMedia` nicht (Berechtigung verweigert).
+
+### Fehl-Erkennungen eingrenzen (Debug-Anzeige)
+
+Aktiviere in den Einstellungen **Debug-Anzeige (Erkennung)**. Im Spielfeld
+erscheint dann live:
+
+- Monophon: `A4 · 442.3 Hz · K 0.92 · lvl 34%` (Note, Frequenz, Clarity, Pegel)
+- Akkorde: pro erwartetem Ton die Amplitude in ‰ plus `✓`/`·`
+
+Testprotokoll:
+
+1. Ein Lied starten, Mikrofon + Debug einschalten, das Lied ignorieren.
+2. Jede weiße Taste von C4 bis B5 einmal anschlagen (ca. 1 Note/Sekunde).
+3. Notieren, wo die Anzeige nicht der gespielten Taste entspricht —
+   insbesondere **Oktavfehler** (C5 statt C4) und `lvl`-Werte.
+4. Bei Akkorden die drei Amplituden-Werte pro Akkord notieren.
+
+Diese Werte zeigen direkt die Ursache: Oktavfehler (Frequenz doppelt/halb),
+zu leises Signal (`lvl` konstant klein), niedrige Clarity (`K < 0.5`,
+unsauber/noisy) oder bei Akkorden unsymmetrische Amplituden.

@@ -10,6 +10,15 @@ export interface Flash {
 
 export const FLASH_MS = 220;
 
+/** Live detection diagnostics rendered into the play area (settings: debug). */
+export type DebugInfo =
+  | { kind: 'mono'; name: string; hz: number; clarity: number; level: number }
+  | {
+      kind: 'chord';
+      level: number;
+      tones: Array<{ name: string; amp: number; present: boolean }>;
+    };
+
 export interface DrawState {
   song: Song;
   phase: 'running' | 'waiting' | 'done';
@@ -19,6 +28,7 @@ export interface DrawState {
   fallBeats: number;
   flashes: Flash[];
   now: number;
+  debug: DebugInfo | null;
 }
 
 const COLOR_RUNNING = '#38bdf8';
@@ -39,6 +49,7 @@ export function draw(ctx: CanvasRenderingContext2D, layout: Layout, st: DrawStat
 
   drawBars(ctx, layout, st);
   drawHitLine(ctx, layout, st);
+  drawDebug(ctx, layout, st);
   drawFlashes(ctx, layout, st);
   drawKeys(ctx, layout, st);
   if (st.phase === 'waiting') {
@@ -178,6 +189,29 @@ function drawKeys(ctx: CanvasRenderingContext2D, layout: Layout, _st: DrawState)
     ctx.lineWidth = 1;
     ctx.strokeRect(k.x + 0.5, k.y + 0.5, k.w - 1, k.h - 1);
   }
+}
+
+function drawDebug(ctx: CanvasRenderingContext2D, layout: Layout, st: DrawState): void {
+  const d = st.debug;
+  if (!d) return;
+  let text: string;
+  if (d.kind === 'mono') {
+    const hz = d.hz > 0 ? `${d.hz.toFixed(1)} Hz` : '—';
+    text = `${d.name} · ${hz} · K ${d.clarity.toFixed(2)} · lvl ${(d.level * 100).toFixed(1)}%`;
+  } else {
+    const tones = d.tones
+      .map((t) => `${t.name} ${(t.amp * 1000).toFixed(0)}${t.present ? '✓' : '·'}`)
+      .join('  ');
+    text = `${tones} · lvl ${(d.level * 100).toFixed(1)}%`;
+  }
+  ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const w = ctx.measureText(text).width + 12;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+  ctx.fillRect(4, layout.topInset + 4, w, 18);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillText(text, 10, layout.topInset + 8);
 }
 
 function drawWaitingHint(ctx: CanvasRenderingContext2D, layout: Layout, st: DrawState): void {

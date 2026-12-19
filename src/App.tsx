@@ -7,7 +7,7 @@ import { detectPitch, detectNotes } from './engine/detector';
 import { MicInput } from './engine/mic';
 import { midiName } from './engine/midi';
 import { computeLayout, keyAtPoint, Layout } from './render/layout';
-import { draw, Flash, FLASH_MS } from './render/draw';
+import { draw, DebugInfo, Flash, FLASH_MS } from './render/draw';
 import { SONGS } from './songs';
 import DoneOverlay from './ui/DoneOverlay';
 import SettingsPanel, { AppSettings, loadSettings, saveSettings } from './ui/SettingsPanel';
@@ -56,6 +56,9 @@ export default function App() {
   const micHeardRef = useRef<string | null>(null);
   const micChordCountsRef = useRef<Record<number, number>>({});
   const micChordNoteIndexRef = useRef(-1);
+  const micSlowLevelRef = useRef(0);
+  const micOnsetAtRef = useRef(0);
+  const debugRef = useRef<DebugInfo | null>(null);
 
   const getAudio = useCallback(() => {
     if (!audioRef.current) audioRef.current = { metro: new Metronome(), sfx: new Sfx() };
@@ -188,6 +191,17 @@ export default function App() {
           if (cur && cur.midi.length > 1) {
             // M3: closed-set chord detection — measure each expected tone.
             const cr = detectNotes(buf, mic.sampleRate, cur.midi);
+            if (settingsRef.current.debug) {
+              debugRef.current = {
+                kind: 'chord',
+                level: levelRms,
+                tones: cr.notes.map((n) => ({
+                  name: midiName(n.midi),
+                  amp: n.amplitude,
+                  present: n.present,
+                })),
+              };
+            }
             const counts = micChordCountsRef.current;
             if (run.seq.noteIndex !== micChordNoteIndexRef.current) {
               micChordNoteIndexRef.current = run.seq.noteIndex;
@@ -210,6 +224,27 @@ export default function App() {
           } else {
             // M2: monophonic autocorrelation on the first half of the window.
             const res = detectPitch(buf.subarray(0, buf.length / 2), mic.sampleRate);
+            if (settingsRef.current.debug) {
+              debugRef.current = {
+                kind: 'mono',
+                name: res.midi != null ? midiName(res.midi) : '–',
+                hz: res.hz ?? 0,
+                clarity: res.clarity,
+                level: levelRms,
+              };
+            }
+            // Envelope follower: an attack transient (level rise well above
+            // the sustain level) marks a fresh strike. Emission is only
+            // allowed shortly after an onset — a still-ringing note must not
+            // be re-fed as input once the melody has moved on.
+            const slow = micSlowLevelRef.current;
+            micSlowLevelRef.current = slow + 0.06 * (levelRms - slow);
+            if (
+              levelRms > 1.5 * micSlowLevelRef.current + 0.002 &&
+              now - micOnsetAtRef.current > 100
+            ) {
+              micOnsetAtRef.current = now;
+            }
             if (res.midi != null && res.clarity >= 0.5) {
               micNoteUntilRef.current = now + 1500;
               if (micStableMidiRef.current === res.midi) {
@@ -218,8 +253,12 @@ export default function App() {
                 micStableMidiRef.current = res.midi;
                 micStableCountRef.current = 1;
               }
-              // Two consecutive frames + small hold-off against double triggers
-              if (micStableCountRef.current >= 2 && now - micLastEmitRef.current > 120) {
+              // Two stable frames, shortly after an attack, with hold-off.
+              if (
+                micStableCountRef.current >= 2 &&
+                now - micOnsetAtRef.current < 400 &&
+                now - micLastEmitRef.current > 120
+              ) {
                 micLastEmitRef.current = now;
                 processInput(res.midi);
               }
@@ -271,6 +310,7 @@ export default function App() {
           fallBeats: run.seq.settings.fallBeats,
           flashes: run.flashes,
           now,
+          debug: settingsRef.current.debug && settingsRef.current.mic ? debugRef.current : null,
         });
       }
     };

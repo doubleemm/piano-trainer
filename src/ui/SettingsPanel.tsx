@@ -6,6 +6,8 @@ export interface AppSettings {
   sfx: boolean;
   /** M2: microphone note detection feeds the sequencer like taps. */
   mic: boolean;
+  /** Live detection diagnostics in the play area. */
+  debug: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   metronome: false,
   sfx: false,
   mic: false,
+  debug: false,
 };
 
 const STORAGE_KEY = 'piano-trainer:settings';
@@ -118,6 +121,15 @@ export default function SettingsPanel({ settings, onChange, onResume, onExit, mi
           />
         </div>
         {micError && <p className="mic-error">🎙 {micError}</p>}
+        <div className="setting-row">
+          <label htmlFor="debug">Debug-Anzeige (Erkennung)</label>
+          <input
+            id="debug"
+            type="checkbox"
+            checked={settings.debug}
+            onChange={(e) => onChange({ ...settings, debug: e.target.checked })}
+          />
+        </div>
         <button className="btn" onClick={onResume}>
           Weiter
         </button>
