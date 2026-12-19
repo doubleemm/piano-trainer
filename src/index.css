@@ -84,6 +84,26 @@ body {
   white-space: nowrap;
 }
 
+.topbar .level {
+  display: inline-block;
+  width: 44px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 4px;
+  background: #334155;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.topbar .level-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  background: #22d3ee;
+  transition: width 0.08s linear;
+}
+
 .iconbtn {
   background: #334155;
   color: #e2e8f0;

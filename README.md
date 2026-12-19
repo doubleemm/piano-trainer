@@ -70,4 +70,18 @@ npm run deploy  # tsc + cf build + cf deploy nach Cloudflare
 - Spielst du eine **Oktave unterhalb** eines erwarteten Tons (z. B. C3 statt C4),
   liegt deren 2. Oberton auf der erwarteten Frequenz – das kann als Treffer
   zählen. Innerhalb der liegenden Dreiklänge der Übungstücke tritt das nicht auf.
-- Sehr leises Spiel an der Wahrheitsschwelle (Amplitude < 0.02) wird ignoriert.
+- Sehr leises Spiel an der Wahrheitsschwelle (Amplitude < 0.01) wird ignoriert.
+
+## Fehlerbehebung: Mikrofon
+
+1. **Level-Meter prüfen** (Kopfzeile 🎙 mit Balken): Bewegt sich der Balken beim
+   Spielen nicht, erreicht die App gar kein Signal →
+   - Mikrofon-Berechtigung im Browser erlauben (Schloss-Symbol neben der URL),
+   - bei iOS zusätzlich: Einstellungen → Safari → Mikrofon,
+   - Gerät nicht stummgeschaltet, Mikrofon nicht verdeckt (Hülle!),
+   - näher ans Klavier heran.
+2. **Balken bewegt sich, aber keine Note wird erkannt** → lauter spielen oder
+   Bescheid geben: die Erkennungsschwellen (Amplitude/Clarity) sind
+   Einzelkonstanten in `src/engine/detector.ts` und schnell justiert.
+3. Nach dem Aktivieren kurz auf **🎙** in der Kopfzeile achten: fehlt es ganz,
+   lief `getUserMedia` nicht (Berechtigung verweigert).

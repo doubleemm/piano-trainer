@@ -36,7 +36,8 @@ export interface DetectOptions {
 }
 
 const DEFAULTS = {
-  rmsThreshold: 0.01,
+  // Low floor: phone mics hear a piano from a distance only faintly.
+  rmsThreshold: 0.004,
   clarityThreshold: 0.5,
   minHz: 180,
   maxHz: 1300,
@@ -159,9 +160,11 @@ export interface DetectNotesOptions {
 }
 
 const NOTES_DEFAULTS = {
-  rmsThreshold: 0.01,
-  ampFloor: 0.02,
-  relFactor: 0.2,
+  // Phone mics pick up distant pianos faintly — keep the floors low; the
+  // 8192-sample window keeps semitone leakage ~1 %, far below the floor.
+  rmsThreshold: 0.004,
+  ampFloor: 0.01,
+  relFactor: 0.15,
 };
 
 /** Frequency of a MIDI note in Hz (A4 = 440). */

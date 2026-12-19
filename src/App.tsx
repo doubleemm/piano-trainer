@@ -44,7 +44,9 @@ export default function App() {
   // M2: microphone note detection
   const [micError, setMicError] = useState<string | null>(null);
   const [micNote, setMicNote] = useState<string | null>(null);
+  const [micActive, setMicActive] = useState(false);
   const micRef = useRef<MicInput | null>(null);
+  const micLevelFillRef = useRef<HTMLSpanElement>(null);
   const micBufRef = useRef<Float32Array<ArrayBuffer>>(new Float32Array(MicInput.FFT_SIZE));
   const micStableMidiRef = useRef<number | null>(null);
   const micStableCountRef = useRef(0);
@@ -66,15 +68,19 @@ export default function App() {
     const mic = micRef.current ?? (micRef.current = new MicInput());
     if (mic.active) return;
     setMicError(null);
-    mic.start().catch(() => {
-      setMicError('Mikrofon nicht verfügbar – Zugriff im Browser erlauben.');
-      const reverted = { ...settingsRef.current, mic: false };
-      settingsRef.current = reverted;
-      setSettings(reverted);
-      saveSettings(reverted);
-      mic.stop();
-      setMicNote(null);
-    });
+    mic.start().then(
+      () => setMicActive(true),
+      () => {
+        setMicError('Mikrofon nicht verfügbar – Zugriff im Browser erlauben.');
+        const reverted = { ...settingsRef.current, mic: false };
+        settingsRef.current = reverted;
+        setSettings(reverted);
+        saveSettings(reverted);
+        mic.stop();
+        setMicActive(false);
+        setMicNote(null);
+      }
+    );
   }, []);
 
   const startSong = useCallback((song: Song) => {
@@ -163,6 +169,20 @@ export default function App() {
         const mic = micRef.current;
         const buf = micBufRef.current;
         if (mic.read(buf)) {
+          // Live level meter: shows whether the mic hears ANYTHING at all —
+          // the key diagnostic when detection seems dead.
+          let sq = 0;
+          const step = 8;
+          const n = Math.floor(buf.length / step);
+          for (let i = 0; i < n; i++) {
+            const v = buf[i * step];
+            sq += v * v;
+          }
+          const levelRms = Math.sqrt(sq / n);
+          const pct = Math.min(100, 100 * Math.sqrt(levelRms / 0.05));
+          if (micLevelFillRef.current) {
+            micLevelFillRef.current.style.width = `${pct.toFixed(0)}%`;
+          }
           const cur = run.seq.current;
           let heard: string | null = null;
           if (cur && cur.midi.length > 1) {
@@ -276,6 +296,8 @@ export default function App() {
         title={activeSong ? activeSong.title : 'Piano-Trainer'}
         notePos={notePos}
         micNote={micNote}
+        micOn={micActive}
+        levelFillRef={micLevelFillRef}
         onSettings={() => {
           if (screen === 'play') setPanelOpen(true);
         }}
@@ -311,6 +333,7 @@ export default function App() {
                 ensureMic();
               } else if (micRef.current?.active) {
                 micRef.current.stop();
+                setMicActive(false);
                 setMicNote(null);
               }
             }}

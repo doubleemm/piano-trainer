@@ -24,6 +24,17 @@ export class MicInput {
 
   async start(): Promise<void> {
     if (this.active) return;
+    // iOS Safari requires the AudioContext to be created synchronously inside
+    // the user gesture — before any await — and resumed right away. Creating
+    // it after `await getUserMedia(...)` leaves it suspended forever: the
+    // analyser then delivers zeros and the mic "hears nothing".
+    if (!this.ctx) {
+      const Ctor: typeof AudioContext =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
+      this.ctx = new Ctor();
+      void this.ctx.resume();
+    }
     const media = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -31,16 +42,12 @@ export class MicInput {
         autoGainControl: false,
       },
     });
-    const Ctor: typeof AudioContext =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
-    this.ctx = new Ctor();
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
     this.stream = media;
     const src = this.ctx.createMediaStreamSource(media);
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = MicInput.FFT_SIZE;
     src.connect(this.analyser);
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
   stop(): void {
