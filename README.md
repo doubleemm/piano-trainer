@@ -74,6 +74,9 @@ npm run deploy  # tsc + cf build + cf deploy nach Cloudflare
 
 ## Fehlerbehebung: Mikrofon
 
+**Notennamen:** Die App zeigt deutsche Namen — `H` statt englischem `B`, und
+`B` für die schwarze Taste zwischen A und H (englisch `A#`/`B♭`).
+
 1. **Level-Meter prüfen** (Kopfzeile 🎙 mit Balken): Bewegt sich der Balken beim
    Spielen nicht, erreicht die App gar kein Signal →
    - Mikrofon-Berechtigung im Browser erlauben (Schloss-Symbol neben der URL),
@@ -105,3 +108,6 @@ Testprotokoll:
 Diese Werte zeigen direkt die Ursache: Oktavfehler (Frequenz doppelt/halb),
 zu leises Signal (`lvl` konstant klein), niedrige Clarity (`K < 0.5`,
 unsauber/noisy) oder bei Akkorden unsymmetrische Amplituden.
+
+**Erkennungsbereich:** ca. 80–2200 Hz (E2 bis C7). Darüber/darunter wird
+nichts angezeigt.

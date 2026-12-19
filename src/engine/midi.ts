@@ -1,4 +1,9 @@
-const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+/**
+ * German note names: pitch class 11 is "H" (English B), pitch class 10 is
+ * "B" (English A#/B♭ — the black key between A and H). Sharps elsewhere use
+ * the international "#" symbol, as is common on German keyboards too.
+ */
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'B', 'H'];
 
 /** Human-readable name for a MIDI number, e.g. 60 -> "C4". */
 export function midiName(midi: number): string {

@@ -36,11 +36,13 @@ export interface DetectOptions {
 }
 
 const DEFAULTS = {
-  // Low floor: phone mics hear a piano from a distance only faintly.
+  // Extended range: low notes down to E2 (~82 Hz) and high notes up to C7
+  // (~2093 Hz), so free playing across the piano is recognized — not just
+  // the C4–D5 range the bundled songs use.
   rmsThreshold: 0.004,
   clarityThreshold: 0.5,
-  minHz: 180,
-  maxHz: 1300,
+  minHz: 80,
+  maxHz: 2200,
 };
 
 /**
@@ -87,8 +89,14 @@ export function detectPitch(
   for (let lag = minLag; lag <= maxLag; lag++) {
     let c = 0;
     for (let i = 0; i + lag < size; i++) c += x[i] * x[i + lag];
-    r[lag] = c / c0;
-    if (r[lag] > bestVal) {
+    // Unbiased normalization: divide by the overlap length, not by c0 alone.
+    // The biased form decays linearly with lag, which pushes the main-lobe
+    // remnant at short lags above the true period peak of low notes.
+    r[lag] = (c * size) / (c0 * (size - lag));
+    // Only interior lags qualify as the global maximum: at minLag the left
+    // neighbour is never computed, and low notes are still inside their ACF
+    // main lobe there — a fake "peak" that starves the octave scan.
+    if (lag > minLag && lag < maxLag && r[lag] > bestVal) {
       bestVal = r[lag];
       bestLag = lag;
     }
@@ -98,11 +106,13 @@ export function detectPitch(
   }
 
   // 4. Octave safeguard: the true fundamental is the FIRST strong peak.
-  //    Peak-picking at 0.9 × the global maximum, scanning from short lags.
+  //    Peak-picking at 0.95 × the global maximum, scanning from short lags —
+  //    high piano notes have strong second harmonics whose half-period peak
+  //    must not win.
   let chosenLag = bestLag;
-  for (let lag = minLag; lag <= maxLag; lag++) {
+  for (let lag = minLag + 1; lag < maxLag; lag++) {
     const v = r[lag];
-    if (v >= 0.9 * bestVal && v >= r[lag - 1] && v >= r[lag + 1]) {
+    if (v >= 0.95 * bestVal && v >= r[lag - 1] && v >= r[lag + 1]) {
       chosenLag = lag;
       break;
     }

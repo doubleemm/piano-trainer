@@ -55,8 +55,20 @@ describe('detectPitch', () => {
   it('detects piano-range notes across octaves', () => {
     expect(detectPitch(sine(261.63, 80), SAMPLE_RATE).midi).toBe(60); // C4
     expect(detectPitch(sine(329.63, 80), SAMPLE_RATE).midi).toBe(64); // E4
-    expect(detectPitch(sine(493.88, 60), SAMPLE_RATE).midi).toBe(71); // B4
-    expect(detectPitch(sine(987.77, 40), SAMPLE_RATE).midi).toBe(83); // B5
+    expect(detectPitch(sine(493.88, 60), SAMPLE_RATE).midi).toBe(71); // H4
+    expect(detectPitch(sine(987.77, 40), SAMPLE_RATE).midi).toBe(83); // H5
+  });
+
+  it('detects notes below C4', () => {
+    expect(detectPitch(sine(130.81, 80), SAMPLE_RATE).midi).toBe(48); // C3
+    expect(detectPitch(sine(110.0, 80), SAMPLE_RATE).midi).toBe(45); // A2
+    expect(detectPitch(sine(98.0, 90), SAMPLE_RATE).midi).toBe(43); // G2
+  });
+
+  it('detects high notes up to C7', () => {
+    expect(detectPitch(sine(1318.51, 40), SAMPLE_RATE).midi).toBe(88); // E6
+    expect(detectPitch(sine(1396.91, 40), SAMPLE_RATE).midi).toBe(89); // F6
+    expect(detectPitch(sine(2093.0, 40), SAMPLE_RATE).midi).toBe(96); // C7
   });
 
   it('finds the fundamental of a harmonic-rich tone', () => {

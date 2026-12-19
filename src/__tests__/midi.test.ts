@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { isBlackKey, midiName } from '../engine/midi';
 
 describe('midiName', () => {
-  it('formats midi numbers as note names', () => {
+  it('formats midi numbers as German note names', () => {
     expect(midiName(60)).toBe('C4');
     expect(midiName(61)).toBe('C#4');
     expect(midiName(69)).toBe('A4');
-    expect(midiName(71)).toBe('B4');
+    expect(midiName(70)).toBe('B4'); // German B = English A#/B♭
+    expect(midiName(71)).toBe('H4'); // German H = English B
     expect(midiName(72)).toBe('C5');
-    expect(midiName(83)).toBe('B5');
+    expect(midiName(83)).toBe('H5');
   });
 
   it('handles edge values', () => {
