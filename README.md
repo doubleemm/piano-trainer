@@ -109,5 +109,6 @@ Diese Werte zeigen direkt die Ursache: Oktavfehler (Frequenz doppelt/halb),
 zu leises Signal (`lvl` konstant klein), niedrige Clarity (`K < 0.5`,
 unsauber/noisy) oder bei Akkorden unsymmetrische Amplituden.
 
-**Erkennungsbereich:** ca. 80–2200 Hz (E2 bis C7). Darüber/darunter wird
-nichts angezeigt.
+**Erkennungsbereich:** Zwei-Band-Autokorrelation über den ganzen Klavierumfang,
+ca. 27–4190 Hz (A0 bis C8). Bass über ein dezimiertes Langzeitfenster
+(170 ms), Mittel-/Hochton über volle Abtastrate.
