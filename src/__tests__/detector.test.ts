@@ -65,10 +65,22 @@ describe('detectPitch', () => {
     expect(detectPitch(sine(98.0, 90), SAMPLE_RATE).midi).toBe(43); // G2
   });
 
-  it('detects high notes up to C7', () => {
+  it('detects the deep bass (user report: C2, C#2, D2, C1)', () => {
+    expect(detectPitch(sine(65.406, 170), SAMPLE_RATE).midi).toBe(36); // C2
+    expect(detectPitch(sine(69.296, 170), SAMPLE_RATE).midi).toBe(37); // C#2
+    expect(detectPitch(sine(73.416, 170), SAMPLE_RATE).midi).toBe(38); // D2
+    expect(detectPitch(sine(32.703, 170), SAMPLE_RATE).midi).toBe(24); // C1
+    expect(detectPitch(sine(27.5, 170), SAMPLE_RATE).midi).toBe(21); // A0
+  });
+
+  it('detects high notes up to C8 (user report: C#7/D7 were an octave low)', () => {
     expect(detectPitch(sine(1318.51, 40), SAMPLE_RATE).midi).toBe(88); // E6
     expect(detectPitch(sine(1396.91, 40), SAMPLE_RATE).midi).toBe(89); // F6
     expect(detectPitch(sine(2093.0, 40), SAMPLE_RATE).midi).toBe(96); // C7
+    expect(detectPitch(sine(2217.46, 40), SAMPLE_RATE).midi).toBe(97); // C#7
+    expect(detectPitch(sine(2349.32, 40), SAMPLE_RATE).midi).toBe(98); // D7
+    expect(detectPitch(sine(2793.83, 40), SAMPLE_RATE).midi).toBe(101); // F7
+    expect(detectPitch(sine(4186.01, 40), SAMPLE_RATE).midi).toBe(108); // C8
   });
 
   it('finds the fundamental of a harmonic-rich tone', () => {

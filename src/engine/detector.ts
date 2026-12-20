@@ -29,107 +29,137 @@ export interface DetectOptions {
   rmsThreshold?: number;
   /** Ignore detections below this clarity (0..1). */
   clarityThreshold?: number;
-  /** Lowest frequency to look for, Hz. */
-  minHz?: number;
-  /** Highest frequency to look for, Hz. */
-  maxHz?: number;
 }
 
 const DEFAULTS = {
-  // Extended range: low notes down to E2 (~82 Hz) and high notes up to C7
-  // (~2093 Hz), so free playing across the piano is recognized — not just
-  // the C4–D5 range the bundled songs use.
   rmsThreshold: 0.004,
   clarityThreshold: 0.5,
-  minHz: 80,
-  maxHz: 2200,
 };
 
+/** Band 1: full-rate analysis on the first half of the window. */
+const HIGH_BAND = { minHz: 200, maxHz: 4190 };
+/** Band 2: ×4-decimated full window (≈170 ms at 48 kHz) — piano bass to A0. */
+const LOW_BAND = { minHz: 27, maxHz: 205 };
+const DECIMATION = 4;
+
+/** Crude averaging decimator — good enough to low-pass before the bass search. */
+function decimate(x: Float32Array, factor: number): Float32Array {
+  const n = Math.floor(x.length / factor);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let j = 0; j < factor; j++) s += x[i * factor + j];
+    out[i] = s / factor;
+  }
+  return out;
+}
+
 /**
- * ACF2+-style detection:
- * 1. gate on RMS (silence → null)
- * 2. trim leading samples before the first zero crossing
- * 3. normalized autocorrelation over the lag range
- * 4. prefer the first strong local maximum over the global one to avoid
- *    octave-below errors
- * 5. parabolic interpolation for sub-sample lag precision
+ * Unbiased normalized autocorrelation over [minHz..maxHz] of one band:
+ * 1. trim leading samples before the first zero crossing
+ * 2. normalized autocorrelation with overlap correction (unbiased — the
+ *    biased form decays linearly with lag and buries the period peaks of
+ *    low notes under the main-lobe remnant)
+ * 3. pick the FIRST strong local maximum (0.95 × global max), scanning from
+ *    short lags — avoids octave-below errors
+ * 4. parabolic interpolation for sub-sample lag precision
+ * When no genuine local maximum exists (e.g. the main lobe of a note that
+ * is below this band's range), returns null instead of falling back to the
+ * boundary maximum.
  */
-export function detectPitch(
-  buf: Float32Array,
+function acfPitch(
+  x: Float32Array,
   sampleRate: number,
-  opts: DetectOptions = {}
-): PitchResult {
-  const { rmsThreshold, clarityThreshold, minHz, maxHz } = { ...DEFAULTS, ...opts };
+  band: { minHz: number; maxHz: number },
+  clarityThreshold: number
+): { hz: number | null; midi: number | null; clarity: number } {
+  const size = x.length;
 
-  // 1. RMS gate
-  let sum = 0;
-  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-  const rms = Math.sqrt(sum / buf.length);
-  if (rms < rmsThreshold) return { hz: null, midi: null, clarity: 0, rms };
-
-  // 2. Trim at the first zero crossing (removes DC / attack bias)
+  // Trim at the first zero crossing (removes DC / attack bias)
   let start = 0;
-  while (start < buf.length - 1 && buf[start] * buf[start + 1] > 0) start++;
-  const size = buf.length - start;
-  const x = start === 0 ? buf : buf.subarray(start);
-  if (size < 16) return { hz: null, midi: null, clarity: 0, rms };
+  while (start < size - 1 && x[start] * x[start + 1] > 0) start++;
+  const len = size - start;
+  const s = start === 0 ? x : x.subarray(start);
+  if (len < 16) return { hz: null, midi: null, clarity: 0 };
 
-  // 3. Normalized autocorrelation over the interesting lag range
-  const minLag = Math.max(2, Math.floor(sampleRate / maxHz));
-  const maxLag = Math.min(size - 2, Math.ceil(sampleRate / minHz));
-  if (maxLag <= minLag) return { hz: null, midi: null, clarity: 0, rms };
+  const minLag = Math.max(2, Math.floor(sampleRate / band.maxHz));
+  const maxLag = Math.min(len - 3, Math.ceil(sampleRate / band.minHz));
+  if (maxLag <= minLag + 2) return { hz: null, midi: null, clarity: 0 };
+
+  // Fill two extra lags on each side so peak checks never read unfilled cells
+  const loFill = Math.max(2, minLag - 2);
+  const hiFill = Math.min(len - 1, maxLag + 2);
 
   let c0 = 0;
-  for (let i = 0; i < size; i++) c0 += x[i] * x[i];
-  if (c0 === 0) return { hz: null, midi: null, clarity: 0, rms };
+  for (let i = 0; i < len; i++) c0 += s[i] * s[i];
+  if (c0 === 0) return { hz: null, midi: null, clarity: 0 };
 
-  const r = new Float32Array(maxLag + 2);
+  const r = new Float32Array(hiFill + 2);
   let bestLag = -1;
   let bestVal = 0;
-  for (let lag = minLag; lag <= maxLag; lag++) {
+  for (let lag = loFill; lag <= hiFill; lag++) {
     let c = 0;
-    for (let i = 0; i + lag < size; i++) c += x[i] * x[i + lag];
-    // Unbiased normalization: divide by the overlap length, not by c0 alone.
-    // The biased form decays linearly with lag, which pushes the main-lobe
-    // remnant at short lags above the true period peak of low notes.
-    r[lag] = (c * size) / (c0 * (size - lag));
-    // Only interior lags qualify as the global maximum: at minLag the left
-    // neighbour is never computed, and low notes are still inside their ACF
-    // main lobe there — a fake "peak" that starves the octave scan.
-    if (lag > minLag && lag < maxLag && r[lag] > bestVal) {
+    for (let i = 0; i + lag < len; i++) c += s[i] * s[i + lag];
+    r[lag] = (c * len) / (c0 * (len - lag));
+    if (lag >= minLag && lag <= maxLag && r[lag] > bestVal) {
       bestVal = r[lag];
       bestLag = lag;
     }
   }
   if (bestLag < 0 || bestVal < clarityThreshold) {
-    return { hz: null, midi: null, clarity: bestVal, rms };
+    return { hz: null, midi: null, clarity: bestVal };
   }
 
-  // 4. Octave safeguard: the true fundamental is the FIRST strong peak.
-  //    Peak-picking at 0.95 × the global maximum, scanning from short lags —
-  //    high piano notes have strong second harmonics whose half-period peak
-  //    must not win.
-  let chosenLag = bestLag;
-  for (let lag = minLag + 1; lag < maxLag; lag++) {
+  let chosenLag = -1;
+  for (let lag = minLag; lag <= maxLag; lag++) {
     const v = r[lag];
     if (v >= 0.95 * bestVal && v >= r[lag - 1] && v >= r[lag + 1]) {
       chosenLag = lag;
       break;
     }
   }
+  if (chosenLag < 0) return { hz: null, midi: null, clarity: bestVal };
 
-  // 5. Parabolic interpolation around the chosen lag
-  const y0 = r[chosenLag - 1] ?? 0;
+  // Parabolic interpolation around the chosen lag
+  const y0 = r[chosenLag - 1];
   const y1 = r[chosenLag];
-  const y2 = r[chosenLag + 1] ?? 0;
+  const y2 = r[chosenLag + 1];
   const denom = 2 * (2 * y1 - y0 - y2);
   const shift = denom !== 0 ? (y2 - y0) / denom : 0;
   const lag = chosenLag + Math.max(-1, Math.min(1, shift));
   const hz = sampleRate / lag;
 
   const clarity = r[chosenLag];
-  if (hz < minHz || hz > maxHz) return { hz: null, midi: null, clarity, rms };
-  return { hz, midi: midiFromHz(hz), clarity, rms };
+  if (hz < band.minHz || hz > band.maxHz) return { hz: null, midi: null, clarity };
+  return { hz, midi: midiFromHz(hz), clarity };
+}
+
+/**
+ * Two-band pitch detection across the whole piano:
+ * - Band 1 (full rate, 200–4190 Hz) answers first; its short window has the
+ *   resolution high notes need.
+ * - Band 2 (×4 decimated, 27–205 Hz) only runs when band 1 found nothing —
+ *   the long 170 ms window resolves the bass fundamental correctly instead
+ *   of locking onto its overtones.
+ */
+export function detectPitch(
+  buf: Float32Array,
+  sampleRate: number,
+  opts: DetectOptions = {}
+): PitchResult {
+  const { rmsThreshold, clarityThreshold } = { ...DEFAULTS, ...opts };
+
+  let sum = 0;
+  for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const rms = Math.sqrt(sum / buf.length);
+  if (rms < rmsThreshold) return { hz: null, midi: null, clarity: 0, rms };
+
+  const p1 = acfPitch(buf.subarray(0, Math.ceil(buf.length / 2)), sampleRate, HIGH_BAND, clarityThreshold);
+  if (p1.hz != null) return { hz: p1.hz, midi: p1.midi, clarity: p1.clarity, rms };
+
+  const dec = decimate(buf, DECIMATION);
+  const p2 = acfPitch(dec, sampleRate / DECIMATION, LOW_BAND, clarityThreshold);
+  return { hz: p2.hz, midi: p2.midi, clarity: p2.clarity, rms };
 }
 
 // ---------------------------------------------------------------------------

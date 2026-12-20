@@ -222,8 +222,8 @@ export default function App() {
               heard = cr.presentMidi.map(midiName).join('+');
             }
           } else {
-            // M2: monophonic autocorrelation on the first half of the window.
-            const res = detectPitch(buf.subarray(0, buf.length / 2), mic.sampleRate);
+            // M2: monophonic two-band autocorrelation (see detector.ts).
+            const res = detectPitch(buf, mic.sampleRate);
             if (settingsRef.current.debug) {
               debugRef.current = {
                 kind: 'mono',
