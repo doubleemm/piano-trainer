@@ -16,6 +16,12 @@ Fehler pausiert das Lied, bis der richtige Ton gespielt wird.
   jedes erwarteten Tons im Spektrum ("Closed-Set") – alle 2–3 Töne müssen
   gespielt werden (auch nacheinander/arpreggiert), bevor der Akkord zählt.
   Lauter Nachbarhalbton oder Oktave drüber wird nicht fehl-erkannt.
+- **Tonlänge beachten (halten)**: Der Balken zeigt die erwartete Spieldauer —
+  der Ton gilt erst als fertig, wenn der Balken die Linie komplett passiert
+  hat. Loslassen (länger als eine kurze Gnadenfrist) pausiert wie ein
+  Fehlton, bis der Ton wieder erklingt. Falscher Ton pausiert ebenfalls.
+  Funktioniert beim Tippen (Finger auf der Taste lassen) genauso wie beim
+  Mikrofon. In den Einstellungen abschaltbar.
 - **Falscher Ton** → das Lied pausiert und wartet auf den richtigen Ton
 - **Akkorde** (2–3 Töne) werden als gestapelte Balken angezeigt und müssen vollständig gespielt werden
 - **Statistiken** am Ende: Trefferquote, "beim ersten Versuch", falsche Töne

@@ -8,6 +8,8 @@ export interface AppSettings {
   mic: boolean;
   /** Live detection diagnostics in the play area. */
   debug: boolean;
+  /** Hold each tone as long as its bar crosses the hit line. */
+  hold: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -18,6 +20,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sfx: false,
   mic: false,
   debug: false,
+  /** Hold each tone as long as its bar crosses the hit line. */
+  hold: true,
 };
 
 const STORAGE_KEY = 'piano-trainer:settings';
@@ -128,6 +132,15 @@ export default function SettingsPanel({ settings, onChange, onResume, onExit, mi
             type="checkbox"
             checked={settings.debug}
             onChange={(e) => onChange({ ...settings, debug: e.target.checked })}
+          />
+        </div>
+        <div className="setting-row">
+          <label htmlFor="hold">Tonlänge beachten (halten)</label>
+          <input
+            id="hold"
+            type="checkbox"
+            checked={settings.hold}
+            onChange={(e) => onChange({ ...settings, hold: e.target.checked })}
           />
         </div>
         <button className="btn" onClick={onResume}>

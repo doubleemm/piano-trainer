@@ -28,6 +28,8 @@ export interface DrawState {
   fallBeats: number;
   flashes: Flash[];
   now: number;
+  /** True while the current note is struck and being held (hold mode). */
+  holding: boolean;
   debug: DebugInfo | null;
 }
 
@@ -129,7 +131,7 @@ function drawBars(ctx: CanvasRenderingContext2D, layout: Layout, st: DrawState):
     if (barBottom < layout.topInset) break; // fully above the visible area
     if (barTop > layout.hitLineY + 4) continue; // not on screen yet
     drawNote(i, (m) =>
-      i === st.noteIndex && st.satisfied.includes(m)
+      i === st.noteIndex && (st.holding || st.satisfied.includes(m))
         ? COLOR_DONE
         : st.phase === 'waiting' && i === st.noteIndex
           ? COLOR_WAITING

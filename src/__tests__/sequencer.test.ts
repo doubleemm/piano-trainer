@@ -16,7 +16,8 @@ const song: Song = {
   ],
 };
 
-const settings: SeqSettings = { fallBeats: 4, earlyBeats: 0.3, lateBeats: 0.3 };
+const settings: SeqSettings = { fallBeats: 4, earlyBeats: 0.3, lateBeats: 0.3, hold: false };
+const holdSettings: SeqSettings = { fallBeats: 4, earlyBeats: 0.3, lateBeats: 0.3, hold: true };
 
 describe('Sequencer.update', () => {
   it('advances song time and reports crossed beats', () => {
@@ -42,6 +43,126 @@ describe('Sequencer.update', () => {
     const ev = seq.update(2.35); // past n0 window (2.3)
     expect(ev.becameWaiting).toBe(true);
     expect(seq.phase).toBe('waiting');
+  });
+});
+
+describe('Sequencer hold mode (ton length = bar length)', () => {
+  it('a strike starts the hold; completion only after start + dur', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    expect(seq.input(60)).toEqual({ kind: 'hit', completed: false });
+    expect(seq.noteIndex).toBe(0); // still on the note
+    expect(seq.holding).toBe(true);
+    seq.update(0.1, new Set([60])); // 1.95 — bar still crossing the line
+    expect(seq.phase).toBe('running');
+    expect(seq.noteIndex).toBe(0);
+    seq.update(1.2, new Set([60])); // 3.15 ≥ 2 + dur 1 → complete
+    expect(seq.noteIndex).toBe(1);
+    expect(seq.holding).toBe(false);
+  });
+
+  it('losing the tone beyond the grace pauses the game', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60);
+    const ev = seq.update(0.25, new Set<number>()); // 0.25 > GRACE_BEATS
+    expect(ev.becameWaiting).toBe(true);
+    expect(seq.phase).toBe('waiting');
+    expect(seq.stats.firstTryNotes).toBe(0); // counts as a mistake
+  });
+
+  it('a brief dropout within the grace is absorbed', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60);
+    seq.update(0.1, new Set<number>()); // within grace
+    expect(seq.phase).toBe('running');
+    seq.update(0.05, new Set([60])); // tone back → miss counter resets
+    seq.update(1.2, new Set([60]));
+    expect(seq.noteIndex).toBe(1);
+    expect(seq.stats.firstTryNotes).toBe(1);
+  });
+
+  it('auto-resumes from sustain-loss waiting once the tone sounds again', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60);
+    seq.update(0.25, new Set<number>()); // sustain lost → waiting
+    expect(seq.phase).toBe('waiting');
+    seq.update(0.01, new Set([60])); // tone audible again → resume
+    expect(seq.phase).toBe('running');
+    expect(seq.holding).toBe(true);
+    seq.update(1.2, new Set([60]));
+    expect(seq.noteIndex).toBe(1);
+  });
+
+  it('re-striking during sustain-loss waiting also resumes', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60);
+    seq.update(0.25, new Set<number>());
+    expect(seq.input(60)).toEqual({ kind: 'resume' });
+    expect(seq.phase).toBe('running');
+    expect(seq.holding).toBe(true);
+  });
+
+  it('a chord must be held completely', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60);
+    seq.update(1.2, new Set([60])); // n0 done → 3.15
+    seq.update(0.8, new Set<number>()); // 3.95, n1 window
+    seq.input(62);
+    seq.update(1.2, new Set([62])); // n1 done → 5.15
+    seq.update(0.8, new Set<number>()); // 5.95, n2 chord window
+    seq.input(64);
+    seq.input(67); // chord struck → holding
+    expect(seq.holding).toBe(true);
+    seq.update(0.1, new Set([64])); // E4 still there, G4 gone → miss accumulates
+    expect(seq.phase).toBe('running');
+    seq.update(0.2, new Set([64])); // beyond grace → pause
+    expect(seq.phase).toBe('waiting');
+    seq.update(0.01, new Set([64, 67])); // both back → auto-resume
+    expect(seq.phase).toBe('running');
+    seq.update(2.0, new Set([64, 67])); // ≥ 6 + 2 → chord complete
+    expect(seq.noteIndex).toBe(3);
+  });
+
+  it('plays the whole song with holds and reports stats', () => {
+    const seq = new Sequencer(song, holdSettings);
+    const P = (m: number[]) => new Set(m);
+    seq.update(1.85);
+    seq.input(60);
+    seq.update(1.2, P([60])); // n0 → 3.15
+    seq.update(0.8, P([])); // 3.95
+    seq.input(62);
+    seq.update(1.2, P([62])); // n1 → 5.15
+    seq.update(0.8, P([])); // 5.95
+    seq.input(64);
+    seq.input(67);
+    seq.update(2.2, P([64, 67])); // n2 → 8.15
+    seq.update(0.8, P([])); // 8.95
+    seq.input(60);
+    seq.update(2.2, P([60])); // n3 → 11.15 ≥ 9 + 2
+    expect(seq.phase).toBe('done');
+    expect(seq.stats).toEqual({
+      totalHits: 5,
+      hits: 5,
+      firstTryNotes: 4,
+      totalNotes: 4,
+      wrong: 0,
+    });
+  });
+
+  it('a wrong onset while holding pauses only briefly (auto-resume while holding)', () => {
+    const seq = new Sequencer(song, holdSettings);
+    seq.update(1.85);
+    seq.input(60); // holding
+    expect(seq.input(62)).toEqual({ kind: 'wrong' }); // stray onset
+    expect(seq.phase).toBe('waiting');
+    seq.update(0.01, new Set([60])); // correct tone still sounding → resume
+    expect(seq.phase).toBe('running');
+    expect(seq.stats.firstTryNotes).toBe(0); // the stray onset cost first-try
   });
 });
 

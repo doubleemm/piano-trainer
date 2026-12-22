@@ -59,6 +59,13 @@ export default function App() {
   const micSlowLevelRef = useRef(0);
   const micOnsetAtRef = useRef(0);
   const debugRef = useRef<DebugInfo | null>(null);
+  /** Currently pressed on-screen keys, by pointer id → midi. */
+  const pressedRef = useRef<Map<number, number>>(new Map());
+  /** Notes sounding this frame (pressed keys + mic detection) — drives sustain. */
+  const presentRef = useRef<Set<number>>(new Set());
+  /** Peak-follower amplitude per chord tone of the current note (sustain floors). */
+  const chordPeakRef = useRef<Record<number, number>>({});
+  const chordNoteIndexRef = useRef(-1);
 
   const getAudio = useCallback(() => {
     if (!audioRef.current) audioRef.current = { metro: new Metronome(), sfx: new Sfx() };
@@ -101,6 +108,7 @@ export default function App() {
         fallBeats: settingsRef.current.fallBeats,
         earlyBeats: settingsRef.current.earlyBeats,
         lateBeats: settingsRef.current.lateBeats,
+        hold: settingsRef.current.hold,
       }),
       layout: computeLayout(w, h, range.low, range.high),
       flashes: [],
@@ -166,6 +174,7 @@ export default function App() {
       }
 
       run.flashes = run.flashes.filter((f) => now - f.t0 < FLASH_MS);
+      presentRef.current.clear();
 
       // M2/M3: microphone detection feeds the same input path as taps.
       if (settingsRef.current.mic && micRef.current?.active) {
@@ -191,6 +200,22 @@ export default function App() {
           if (cur && cur.midi.length > 1) {
             // M3: closed-set chord detection — measure each expected tone.
             const cr = detectNotes(buf, mic.sampleRate, cur.midi);
+            // Sustain floors: a peak follower per tone tracks how loud this
+            // note's tones were, so a naturally decaying held chord still
+            // counts as present (floor = 30 % of the tone's own peak).
+            const peaks = chordPeakRef.current;
+            if (run.seq.noteIndex !== chordNoteIndexRef.current) {
+              chordNoteIndexRef.current = run.seq.noteIndex;
+              for (const k of Object.keys(peaks)) delete peaks[Number(k)];
+            }
+            for (const n of cr.notes) {
+              const prev = peaks[n.midi] ?? n.amplitude;
+              const peak = Math.max(n.amplitude, prev * 0.998);
+              peaks[n.midi] = peak;
+              if (n.amplitude >= Math.max(0.008, 0.3 * peak)) {
+                presentRef.current.add(n.midi);
+              }
+            }
             if (settingsRef.current.debug) {
               debugRef.current = {
                 kind: 'chord',
@@ -224,6 +249,10 @@ export default function App() {
           } else {
             // M2: monophonic two-band autocorrelation (see detector.ts).
             const res = detectPitch(buf, mic.sampleRate);
+            // Relaxed presence for the sustain check (onset needs 0.5).
+            if (res.midi != null && res.clarity >= 0.4) {
+              presentRef.current.add(res.midi);
+            }
             if (settingsRef.current.debug) {
               debugRef.current = {
                 kind: 'mono',
@@ -278,7 +307,9 @@ export default function App() {
       }
 
       if (!panelOpenRef.current) {
-        const ev = run.seq.update(dt * (run.song.bpm / 60));
+        // Held on-screen keys count as sounding notes for the sustain check.
+        for (const m of pressedRef.current.values()) presentRef.current.add(m);
+        const ev = run.seq.update(dt * (run.song.bpm / 60), presentRef.current);
         if (ev.beatCrossed && settingsRef.current.metronome) {
           const beat = Math.floor(run.seq.songTime);
           getAudio().metro.click(beat % run.song.beatsPerBar === 0);
@@ -310,6 +341,7 @@ export default function App() {
           fallBeats: run.seq.settings.fallBeats,
           flashes: run.flashes,
           now,
+          holding: run.seq.holding,
           debug: settingsRef.current.debug && settingsRef.current.mic ? debugRef.current : null,
         });
       }
@@ -325,10 +357,16 @@ export default function App() {
       if (!run || !canvas) return;
       const rect = canvas.getBoundingClientRect();
       const midi = keyAtPoint(e.clientX - rect.left, e.clientY - rect.top, run.layout);
-      if (midi != null) processInput(midi);
+      if (midi == null) return;
+      pressedRef.current.set(e.pointerId, midi);
+      processInput(midi);
     },
     [processInput]
   );
+
+  const onPointerEnd = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    pressedRef.current.delete(e.pointerId);
+  }, []);
 
   return (
     <div className="app">
@@ -344,7 +382,12 @@ export default function App() {
         barRef={barRef}
       />
       <div className="stage">
-        <canvas ref={canvasRef} onPointerDown={onPointerDown} />
+        <canvas
+          ref={canvasRef}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+        />
         {screen === 'start' && <StartOverlay songs={SONGS} onStart={startSong} />}
         {screen === 'done' && activeSong && finalStats && (
           <DoneOverlay
@@ -367,6 +410,7 @@ export default function App() {
                   fallBeats: s.fallBeats,
                   earlyBeats: s.earlyBeats,
                   lateBeats: s.lateBeats,
+                  hold: s.hold,
                 };
               }
               if (s.mic) {
